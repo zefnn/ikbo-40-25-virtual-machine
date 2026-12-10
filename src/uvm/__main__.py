@@ -4,34 +4,30 @@ import argparse
 from pathlib import Path
 
 from .assembler import parse_program
-from .isa import OPERAND_FIELDS, Instruction
-
-
-def format_fields(instruction: Instruction) -> str:
-    """Показать поля команды в порядке из методички."""
-    operands = zip(OPERAND_FIELDS, instruction.operands)
-    fields = [f"A={instruction.opcode.value}"]
-    fields.extend(f"{field}={value}" for field, value in operands)
-    return ", ".join(fields)
+from .machine_code import INSTRUCTION_SIZE, encode_program
 
 
 def assemble_file(args: argparse.Namespace) -> None:
-    """Прочитать программу и показать поля команд в тестовом режиме."""
+    """Собрать бинарный файл и вывести его размер и тестовые байты."""
     program = parse_program(args.source.read_text(encoding="utf-8"))
+    machine_code = encode_program(program)
+    size = args.output.write_bytes(machine_code)
+    print(f"Размер бинарного файла: {size} байт")
     if args.test:
-        for instruction in program:
-            print(format_fields(instruction))
+        for start in range(0, size, INSTRUCTION_SIZE):
+            command = machine_code[start : start + INSTRUCTION_SIZE]
+            print(", ".join(f"0x{byte:02X}" for byte in command))
 
 
 def build_parser() -> argparse.ArgumentParser:
     """Описать параметры ассемблера."""
     parser = argparse.ArgumentParser(description="Учебная ВМ, вариант 10")
     commands = parser.add_subparsers(dest="command", required=True)
-    assembler = commands.add_parser("assemble", help="разобрать программу")
+    assembler = commands.add_parser("assemble", help="собрать бинарный файл")
     assembler.add_argument("source", type=Path, help="исходный файл ассемблера")
     assembler.add_argument("output", type=Path, help="путь к бинарному файлу")
     assembler.add_argument(
-        "--test", action="store_true", help="показать поля команд"
+        "--test", action="store_true", help="показать байты команд"
     )
     assembler.set_defaults(handler=assemble_file)
     return parser

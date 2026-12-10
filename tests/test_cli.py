@@ -24,25 +24,39 @@ def run_cli(*arguments: str) -> subprocess.CompletedProcess[str]:
 
 
 class AssemblerCliTests(unittest.TestCase):
-    """Проверить вывод полей и сообщения об ошибках."""
+    """Проверить машинный код и сообщения об ошибках."""
 
     def test_test_mode(self) -> None:
-        """Показать четыре команды в формате A=..., B=..., C=...."""
+        """Записать бинарник и показать размер и четыре строки байтов."""
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "program.bin"
             result = run_cli("assemble", str(EXAMPLE), str(output), "--test")
-            self.assertFalse(output.exists())
+            self.assertEqual(
+                output.read_bytes(),
+                bytes.fromhex("4DD3020000 5619800300 1E07000000 8C7A203C00"),
+            )
 
         self.assertEqual(result.returncode, SUCCESS, result.stderr)
         self.assertEqual(
             result.stdout.splitlines(),
             [
-                "A=13, B=10, C=361",
-                "A=22, B=202, C=12, D=1",
-                "A=30, B=8, C=3",
-                "A=12, B=980, C=1, D=14, E=1",
+                "Размер бинарного файла: 20 байт",
+                "0x4D, 0xD3, 0x02, 0x00, 0x00",
+                "0x56, 0x19, 0x80, 0x03, 0x00",
+                "0x1E, 0x07, 0x00, 0x00, 0x00",
+                "0x8C, 0x7A, 0x20, 0x3C, 0x00",
             ],
         )
+
+    def test_default_mode(self) -> None:
+        """Вывести только размер при обычном запуске."""
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "program.bin"
+            result = run_cli("assemble", str(EXAMPLE), str(output))
+            self.assertTrue(output.is_file())
+
+        self.assertEqual(result.returncode, SUCCESS, result.stderr)
+        self.assertEqual(result.stdout, "Размер бинарного файла: 20 байт\n")
 
     def test_invalid_source(self) -> None:
         """Сообщить номер строки и завершиться с ошибкой."""
