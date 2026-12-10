@@ -1,5 +1,6 @@
-"""Проверки интерфейса ассемблера через запуск модуля."""
+"""Проверки интерфейса ассемблера и интерпретатора."""
 
+import json
 import subprocess
 import sys
 import tempfile
@@ -70,3 +71,41 @@ class AssemblerCliTests(unittest.TestCase):
         self.assertEqual(result.returncode, FAILURE)
         self.assertIn("строка 2", result.stderr)
         self.assertEqual(result.stdout, "")
+
+
+
+class InterpreterCliTests(unittest.TestCase):
+    """Проверить полный путь от ассемблера до JSON-дампа."""
+
+    def test_copy_array(self) -> None:
+        """Собрать и выполнить копирование, сверить оба массива."""
+        source = ROOT / "examples" / "copy_array.asm"
+        with tempfile.TemporaryDirectory() as directory:
+            binary = Path(directory) / "copy.bin"
+            dump = Path(directory) / "copy.json"
+            assembled = run_cli("assemble", str(source), str(binary))
+            self.assertEqual(assembled.returncode, SUCCESS, assembled.stderr)
+
+            result = run_cli("interpret", str(binary), str(dump), "99", "204")
+            self.assertEqual(result.returncode, SUCCESS, result.stderr)
+            cells = json.loads(dump.read_text(encoding="utf-8"))
+
+        expected = [17, 42, 99, 5]
+        self.assertEqual([cells[str(i)] for i in range(100, 104)], expected)
+        self.assertEqual([cells[str(i)] for i in range(200, 204)], expected)
+        self.assertEqual(list(cells), [str(i) for i in range(99, 205)])
+        self.assertEqual(cells["99"], 0)
+        self.assertEqual(cells["204"], 0)
+
+    def test_unknown_opcode_has_instruction_number(self) -> None:
+        """Завершиться с ошибкой и не сохранить частичный дамп."""
+        with tempfile.TemporaryDirectory() as directory:
+            binary = Path(directory) / "broken.bin"
+            binary.write_bytes(bytes.fromhex("4DD3020000 1F00000000"))
+            dump = Path(directory) / "memory.json"
+            result = run_cli("interpret", str(binary), str(dump), "0", "0")
+
+            self.assertEqual(result.returncode, FAILURE)
+            expected = "команда 2: неизвестный код операции A=31"
+            self.assertIn(expected, result.stderr)
+            self.assertFalse(dump.exists())

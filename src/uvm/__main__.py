@@ -1,9 +1,11 @@
 """Интерфейс командной строки УВМ."""
 
 import argparse
+import json
 from pathlib import Path
 
 from .assembler import parse_program
+from .interpreter import VirtualMachine
 from .machine_code import INSTRUCTION_SIZE, encode_program
 
 
@@ -19,8 +21,16 @@ def assemble_file(args: argparse.Namespace) -> None:
             print(", ".join(f"0x{byte:02X}" for byte in command))
 
 
+def interpret_file(args: argparse.Namespace) -> None:
+    """Выполнить бинарную программу и записать дамп памяти в JSON."""
+    machine = VirtualMachine()
+    machine.run(args.binary.read_bytes())
+    cells = machine.snapshot(args.first, args.last)
+    args.dump.write_text(json.dumps(cells, indent=2) + "\n", encoding="utf-8")
+
+
 def build_parser() -> argparse.ArgumentParser:
-    """Описать параметры ассемблера."""
+    """Описать параметры ассемблера и интерпретатора."""
     parser = argparse.ArgumentParser(description="Учебная ВМ, вариант 10")
     commands = parser.add_subparsers(dest="command", required=True)
     assembler = commands.add_parser("assemble", help="собрать бинарный файл")
@@ -30,6 +40,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--test", action="store_true", help="показать байты команд"
     )
     assembler.set_defaults(handler=assemble_file)
+    interpreter = commands.add_parser(
+        "interpret", help="выполнить бинарный файл"
+    )
+    interpreter.add_argument("binary", type=Path, help="входной бинарник")
+    interpreter.add_argument("dump", type=Path, help="выходной JSON-файл")
+    interpreter.add_argument("first", type=int, help="первый адрес дампа")
+    interpreter.add_argument("last", type=int, help="последний адрес дампа")
+    interpreter.set_defaults(handler=interpret_file)
     return parser
 
 
